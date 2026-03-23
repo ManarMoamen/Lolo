@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Diet & Progress Dashboard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    
+    <style>
+        :root {
+            --primary-color: #2e7d32;
+            --bg-color: #f4f7f6;
+            --card-bg: #ffffff;
+            --text-color: #333333;
+            --summary-bg: #e8f5e9;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 30px;
+            color: var(--primary-color);
+        }
+        .dashboard-container {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            max-width: 1200px;
+            margin: 0 auto 20px auto;
+        }
+        .progress-container {
+            max-width: 1200px;
+            margin: 0 auto 20px auto;
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        .card {
+            background-color: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        }
+        .summary-card {
+            background-color: var(--summary-bg);
+            grid-column: 1 / -1;
+        }
+        .card h3 {
+            margin-top: 0;
+            color: var(--primary-color);
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 10px;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        .input-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        .input-group input[type="number"], .input-group input[type="date"] {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            box-sizing: border-box;
+        }
+        .checkbox-group {
+            display: flex;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+        .checkbox-group input {
+            margin-right: 10px;
+            width: 18px;
+            height: 18px;
+        }
+        button {
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            padding: 12px 15px;
+            border-radius: 6px;
+            cursor: pointer;
+            width: 100%;
+            font-size: 16px;
+            margin-top: 10px;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #1b5e20;
+        }
+        canvas {
+            max-width: 100%;
+        }
+        .summary-stats {
+            display: flex;
+            justify-content: space-around;
+            flex-wrap: wrap;
+            margin-top: 20px;
+            text-align: center;
+        }
+        .stat-box {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            min-width: 150px;
+            margin: 5px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .stat-box h4 {
+            margin: 0 0 10px 0;
+            font-size: 14px;
+            color: #555;
+        }
+        .stat-box p {
+            margin: 0;
+            font-size: 24px;
+            font-weight: bold;
+        }
+        
+        /* تصميم كروت التاريخ اليومية */
+        .history-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 15px;
+            margin-top: 15px;
+        }
+        .history-card {
+            background-color: var(--bg-color);
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 5px solid var(--primary-color);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .history-card h4 {
+            margin: 0 0 10px 0;
+            color: #222;
+        }
+        .history-card p {
+            margin: 5px 0;
+            font-size: 14px;
+        }
+        .history-habits {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #ddd;
+            font-size: 13px;
+            color: #555;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🌱 Health & Diet Tracking Dashboard</h1>
+    </header>
+
+    <div class="dashboard-container">
+        
+        <div class="card summary-card">
+            <h3>🗓️ Weekly Summary & Progress</h3>
+            <div class="input-group" style="max-width: 300px; margin: 0 auto;">
+                <label for="tdee">Maintenance Calories (TDEE):</label>
+                <input type="number" id="tdee" value="1950" onchange="calculateSummary()">
+            </div>
+            
+            <div class="summary-stats">
+                <div class="stat-box">
+                    <h4>Avg Daily Intake (Last 7 Days)</h4>
+                    <p id="avgIntake" style="color: #f57c00;">-</p>
+                </div>
+                <div class="stat-box">
+                    <h4>Avg Daily Deficit (Last 7 Days)</h4>
+                    <p id="avgDeficit" style="color: #2e7d32;">-</p>
+                </div>
+                <div class="stat-box">
+                    <h4>Latest Weight Change</h4>
+                    <p id="weightChange" style="color: #1565c0;">-</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card" style="grid-column: 1 / -1;">
+            <h3>📅 Add New Entry</h3>
+            <div class="input-group" style="max-width: 300px;">
+                <label for="logDate">Date:</label>
+                <input type="date" id="logDate">
+            </div>
+        </div>
+        
+        <div class="card">
+            <h3>📊 Metrics</h3>
+            <div class="input-group">
+                <label for="weight">Weight (kg) - <span style="color:#666; font-weight:normal;">Weekly Entry</span>:</label>
+                <input type="number" id="weight" step="0.1" placeholder="e.g., 89.5">
+            </div>
+            <div class="input-group">
+                <label for="calories">Calories (Daily):</label>
+                <input type="number" id="calories" placeholder="e.g., 1350">
+            </div>
+            <div class="input-group">
+                <label for="water">Water in Liters (Daily):</label>
+                <input type="number" id="water" step="0.1" placeholder="e.g., 2.5">
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>✅ Daily Checklist</h3>
+            <div class="checkbox-group">
+                <input type="checkbox" id="protein">
+                <label for="protein">Met Plant-Based Protein Needs</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" id="sleep">
+                <label for="sleep">Slept for 7.5 Hours</label>
+            </div>
+            <div class="checkbox-group">
+                <input type="checkbox" id="activity">
+                <label for="activity">Physical Activity (Walk / Workout)</label>
+            </div>
+            <button onclick="saveDailyData()">Save Data</button>
+        </div>
+    </div>
+
+    <div class="progress-container">
+        <h3>📈 Progress Chart</h3>
+        <canvas id="progressChart"></canvas>
+    </div>
+
+    <div class="progress-container">
+        <h3>📖 Daily History</h3>
+        <div id="historyGrid" class="history-grid">
+            <p style="color: #666;">Loading your history...</p>
+        </div>
+    </div>
+
+    <script>
+        // --- SUPABASE CONFIGURATION ---
+        const SUPABASE_URL = 'https://vrctsvgufgswmpvbslut.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZyY3Rzdmd1Zmdzd21wdmJzbHV0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQyNjI0NTksImV4cCI6MjA4OTgzODQ1OX0.8a-rgkNGE5jmO0XeL-URrCjZlqTSTtNb__NC3Qr2vC8';
+        
+        const { createClient } = supabase;
+        const supabaseClient = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        document.getElementById('logDate').valueAsDate = new Date();
+        let progressChart;
+        let globalDietData = [];
+
+        async function saveDailyData() {
+            const logDate = document.getElementById('logDate').value;
+            const weight = document.getElementById('weight').value;
+            const calories = document.getElementById('calories').value;
+            const water = document.getElementById('water').value;
+            const protein = document.getElementById('protein').checked;
+            const sleep = document.getElementById('sleep').checked;
+            const activity = document.getElementById('activity').checked;
+
+            if (!logDate || (!weight && !calories && !water)) {
+                alert("Please enter a date and at least one metric.");
+                return;
+            }
+
+            const { data, error } = await supabaseClient
+                .from('diet_logs')
+                .upsert([
+                    { 
+                        log_date: logDate, 
+                        weight: weight ? parseFloat(weight) : null, 
+                        calories: calories ? parseInt(calories) : null, 
+                        water_liters: water ? parseFloat(water) : null,
+                        protein_met: protein,
+                        sleep_met: sleep,
+                        activity_met: activity
+                    }
+                ], { onConflict: 'log_date' });
+
+            if (error) {
+                console.error('Error saving data:', error);
+                alert('Error saving data. Please check the console.');
+            } else {
+                alert('Data saved successfully!');
+                
+                // تفريغ الحقول بعد الحفظ
+                document.getElementById('weight').value = '';
+                document.getElementById('calories').value = '';
+                document.getElementById('water').value = '';
+                document.getElementById('protein').checked = false;
+                document.getElementById('sleep').checked = false;
+                document.getElementById('activity').checked = false;
+                
+                fetchDataAndUpdateUI(); 
+            }
+        }
+
+        async function fetchDataAndUpdateUI() {
+            const { data, error } = await supabaseClient
+                .from('diet_logs')
+                .select('*')
+                .order('log_date', { ascending: true });
+
+            if (error) {
+                console.error('Error fetching data:', error);
+                return;
+            }
+
+            if (data) {
+                globalDietData = data;
+                updateChart(data);
+                calculateSummary();
+                renderHistory(); // استدعاء دالة عرض السجل
+            }
+        }
+
+        function calculateSummary() {
+            if (globalDietData.length === 0) return;
+
+            const last7Days = globalDietData.slice(-7);
+            let totalCals = 0;
+            let daysWithCals = 0;
+            last7Days.forEach(day => {
+                if (day.calories) {
+                    totalCals += day.calories;
+                    daysWithCals++;
+                }
+            });
+            
+            const avgIntake = daysWithCals > 0 ? Math.round(totalCals / daysWithCals) : 0;
+            document.getElementById('avgIntake').innerText = avgIntake > 0 ? avgIntake + " kcal" : "-";
+
+            const tdee = document.getElementById('tdee').value;
+            if (tdee && avgIntake > 0) {
+                const deficit = Math.round(tdee - avgIntake);
+                document.getElementById('avgDeficit').innerText = deficit > 0 ? deficit + " kcal" : "Surplus!";
+            } else {
+                document.getElementById('avgDeficit').innerText = "-";
+            }
+
+            const allWeightEntries = globalDietData.filter(d => d.weight !== null && d.weight !== undefined).map(d => d.weight);
+            if (allWeightEntries.length >= 2) {
+                const newestWeight = allWeightEntries[allWeightEntries.length - 1];
+                const previousWeight = allWeightEntries[allWeightEntries.length - 2];
+                const diff = (newestWeight - previousWeight).toFixed(1);
+                document.getElementById('weightChange').innerText = diff > 0 ? `+${diff} kg` : `${diff} kg`;
+            } else {
+                document.getElementById('weightChange').innerText = "-";
+            }
+        }
+
+        function updateChart(data) {
+            const dates = data.map(entry => entry.log_date);
+            const weights = data.map(entry => entry.weight);
+            const calories = data.map(entry => entry.calories);
+
+            const ctx = document.getElementById('progressChart').getContext('2d');
+            
+            if (progressChart) progressChart.destroy();
+
+            progressChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: dates,
+                    datasets: [
+                        {
+                            label: 'Weight (kg)',
+                            data: weights,
+                            borderColor: '#2e7d32',
+                            backgroundColor: 'rgba(46, 125, 50, 0.1)',
+                            yAxisID: 'y',
+                            tension: 0.3,
+                            fill: true,
+                            spanGaps: true
+                        },
+                        {
+                            label: 'Calories',
+                            data: calories,
+                            borderColor: '#f57c00',
+                            backgroundColor: 'transparent',
+                            yAxisID: 'y1',
+                            tension: 0.3,
+                            spanGaps: true
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        y: { type: 'linear', display: true, position: 'left', title: { display: true, text: 'Weight' } },
+                        y1: { type: 'linear', display: true, position: 'right', title: { display: true, text: 'Calories' }, grid: { drawOnChartArea: false } }
+                    }
+                }
+            });
+        }
+
+        // دالة جديدة لعرض سجل الأيام السابقة
+        function renderHistory() {
+            const historyGrid = document.getElementById('historyGrid');
+            historyGrid.innerHTML = ''; // تفريغ المحتوى القديم
+
+            if (globalDietData.length === 0) {
+                historyGrid.innerHTML = '<p style="color: #666;">No logs found yet. Start by saving your daily data!</p>';
+                return;
+            }
+
+            // ترتيب البيانات من الأحدث إلى الأقدم
+            const sortedData = [...globalDietData].sort((a, b) => new Date(b.log_date) - new Date(a.log_date));
+
+            sortedData.forEach(day => {
+                const card = document.createElement('div');
+                card.className = 'history-card';
+
+                // تجهيز النصوص للعرض (إخفاء الأرقام غير المسجلة)
+                const weightText = day.weight ? `${day.weight} kg` : '-';
+                const calText = day.calories ? `${day.calories} kcal` : '-';
+                const waterText = day.water_liters ? `${day.water_liters} L` : '-';
+                
+                // تجهيز علامات الصح والخطأ
+                const proteinIcon = day.protein_met ? '✅' : '❌';
+                const sleepIcon = day.sleep_met ? '✅' : '❌';
+                const activityIcon = day.activity_met ? '✅' : '❌';
+
+                card.innerHTML = `
+                    <h4>📅 ${day.log_date}</h4>
+                    <p><strong>Weight:</strong> ${weightText}</p>
+                    <p><strong>Calories:</strong> <span style="color: #f57c00;">${calText}</span></p>
+                    <p><strong>Water:</strong> <span style="color: #0288d1;">${waterText}</span></p>
+                    <div class="history-habits">
+                        <strong>Habits:</strong><br>
+                        Protein: ${proteinIcon} | Sleep: ${sleepIcon} | Activity: ${activityIcon}
+                    </div>
+                `;
+                
+                historyGrid.appendChild(card);
+            });
+        }
+
+        window.onload = fetchDataAndUpdateUI;
+    </script>
+</body>
+</html>
